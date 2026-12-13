@@ -99,7 +99,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       const messages: Record<number, string> = {
         401: 'Contraseña incorrecta.',
         413: 'La foto es demasiado pesada.',
-        503: 'El servicio aún no está configurado (faltan variables en Vercel).',
+        503: 'El servicio aún no está configurado (faltan variables en Cloudflare).',
       };
       const fail = (response: Response) => say(messages[response.status] ?? 'No se pudo completar la acción. Intenta de nuevo.', true);
 

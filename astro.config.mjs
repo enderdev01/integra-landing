@@ -1,18 +1,21 @@
 // @ts-check
 import { defineConfig, envField, fontProviders } from 'astro/config';
-import vercel from '@astrojs/vercel';
+import cloudflare from '@astrojs/cloudflare';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { DEFAULT_LOCALE, LOCALES, LOCALE_META, alternates } from './src/i18n/index.ts';
 
 // Public URL used for canonical links, Open Graph and the sitemap.
-// Confirm the final domain with the client and set SITE_URL in Vercel.
+// Confirm the final domain with the client and set SITE_URL in Workers Builds.
 const site = process.env.SITE_URL ?? 'https://integrasgp.com';
 
 export default defineConfig({
   site,
   trailingSlash: 'never',
-  adapter: vercel(),
+  // Every page with photos is prerendered, so they are optimized at build time with Sharp
+  adapter: cloudflare({ imageService: 'compile' }),
+  // Unused; leaving it on would create a KV namespace
+  session: false,
   // Spanish lives at the root and English under /en (no prefix for the default language)
   i18n: {
     defaultLocale: DEFAULT_LOCALE,
@@ -43,13 +46,9 @@ export default defineConfig({
       // Comma-separated team emails copied (cc) on every contact form email; not hard-coded because the repository is public
       CONTACT_CC_EMAILS: envField.string({ context: 'server', access: 'secret', optional: true }),
       GHL_WEBHOOK_URL: envField.string({ context: 'server', access: 'secret', optional: true, url: true }),
-      // Image admin (/admin): password (16+ chars), private R2 bucket credentials and the Vercel deploy hook that rebuilds the site
+      // Image admin (/admin): password (16+ chars) and the Workers Builds deploy hook that rebuilds the site
       ADMIN_PASSWORD: envField.string({ context: 'server', access: 'secret', optional: true }),
-      R2_ACCOUNT_ID: envField.string({ context: 'server', access: 'secret', optional: true }),
-      R2_ACCESS_KEY_ID: envField.string({ context: 'server', access: 'secret', optional: true }),
-      R2_SECRET_ACCESS_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
-      R2_BUCKET: envField.string({ context: 'server', access: 'secret', optional: true }),
-      VERCEL_DEPLOY_HOOK_URL: envField.string({ context: 'server', access: 'secret', optional: true, url: true }),
+      DEPLOY_HOOK_URL: envField.string({ context: 'server', access: 'secret', optional: true, url: true }),
       // Required to enable newsletter signup; a welcome email alone never counts as registration
       GHL_NEWSLETTER_WEBHOOK_URL: envField.string({ context: 'server', access: 'secret', optional: true, url: true }),
       // Enables GHL's one-time callback; remains server-only and is never shared with GHL.

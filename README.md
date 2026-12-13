@@ -1,6 +1,6 @@
 # Integra — sitio web
 
-Sitio institucional de Integra Inc. construido con **Astro 7**, **Tailwind CSS 4** y desplegado en **Vercel**.
+Sitio institucional de Integra Inc. construido con **Astro 7**, **Tailwind CSS 4** y desplegado en **Cloudflare Workers**.
 Diseño de referencia: canvas "Integra Web v2" (escritorio 1440 px y móvil 390 px).
 
 ## Requisitos
@@ -16,12 +16,16 @@ Diseño de referencia: canvas "Integra Web v2" (escritorio 1440 px y móvil 390 
 | `npm run dev` | Servidor local en `http://localhost:4321` |
 | `npm run check` | Validación de tipos y plantillas (`astro check`) |
 | `npm test` | Pruebas de acciones, validación y correos con proveedores simulados, sin credenciales reales |
-| `npm run build` | Build de producción (`dist/` y `.vercel/output/`) |
+| `npm run build` | Build de producción (`.cloudflare/output/`) |
+| `npm run deploy` | Copia las fotos de R2, compila y despliega. Lo ejecuta Workers Builds en cada push a `main` |
+| `npm run deploy:preview` | Lo mismo para la vista previa de cada PR |
 | `npm run preview` | Previsualiza el build |
 
 ## Variables de entorno
 
-Definilas en Vercel (Project → Settings → Environment Variables) o en un archivo `.env` local (no se versiona).
+- **Secretas**: en Cloudflare, Worker `integra-landing` → Settings → Variables and Secrets, como *Secret*.
+- **Públicas y de build** (`PUBLIC_*`, `SITE_URL`): en el mismo Worker → Settings → Builds → Build variables. Cambiarlas requiere otro build.
+- **En local**: en un archivo `.env` (no se versiona).
 
 | Variable | Tipo | Uso |
 | --- | --- | --- |
@@ -86,13 +90,13 @@ La respuesta HTTP del webhook confirma la recepción, no la ejecución completa 
 
 ### Activación y controles externos pendientes
 
-Esta lista requiere acceso autorizado a las cuentas de Cloudflare, GHL y Vercel. No se aplica automáticamente desde el repositorio.
+Esta lista requiere acceso autorizado a las cuentas de Cloudflare y GHL. No se aplica automáticamente desde el repositorio.
 
 - [x] Turnstile real verificado en producción para altas ES/EN. No usar claves ficticias de las pruebas en producción.
 - [x] El workflow de entrada mapea correo y token antes de aplicar `newsletter`; el alta repetida de prueba no produjo otra bienvenida. La revisión de duplicados históricos del CRM sigue siendo operativa.
 - [x] Publicar y verificar el callback de GHL descrito abajo. **Allow Re-entry** y múltiples oportunidades deben permanecer desactivados en ese workflow. El historial de entrada es por contacto: no sustituye la deduplicación por correo de los contactos del CRM.
 - [x] Mantener Resend como único proveedor de bienvenida. El coordinador de GHL no contiene acciones Send Email ni recibe credenciales de Resend.
-- [ ] Configurar un límite de frecuencia en el firewall del despliegue para solicitudes POST a `/_actions/newsletter` y `/_actions/contact`, incluyendo variantes con barra final. [Vercel permite limitar por IP](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting); verificar condiciones y costos del plan, observar primero en modo Log y después aplicar 429. Sus contadores son regionales, no una garantía global exacta.
+- [ ] Configurar un límite de frecuencia en el firewall del despliegue para solicitudes POST a `/_actions/newsletter` y `/_actions/contact`, incluyendo variantes con barra final. En Cloudflare: [reglas de límite de frecuencia](https://developers.cloudflare.com/waf/rate-limiting-rules/) del dominio; verificar las condiciones del plan.
 - [ ] Probar un correo nuevo, otro ya suscrito, dos envíos simultáneos con tokens diferentes, un token repetido y una caída de GHL. Confirmar en los registros de GHL y Resend que no hay altas perdidas ni bienvenidas dobles. Repetir el caso de suscriptor existente después de 24 horas para validar la regla permanente, no solo la idempotencia temporal.
 
 #### Callback de GHL y transición (2026-10-25)
@@ -119,22 +123,20 @@ No se modificaron dominios ni DNS ni se compartieron claves con GHL. Como respal
 
 ## Admin de imágenes (`/admin`)
 
-El cliente cambia las 9 fotos del sitio (4 del hero, 5 de servicios) desde `/admin`, con contraseña. Las fotos se guardan en un bucket **privado** de Cloudflare R2; al pulsar **Publicar** se dispara un deploy hook de Vercel y el build (`scripts/pull-images.mjs`) copia las fotos de R2 sobre `src/assets/img` antes de `astro build`, así `astro:assets` sigue optimizándolas. Sin variables de R2 (o si R2 falla) el build usa las fotos del repo.
+El cliente cambia las 9 fotos del sitio (4 del hero, 5 de servicios) desde `/admin`, con contraseña. Las fotos se guardan en un bucket **privado** de Cloudflare R2; al pulsar **Publicar** se dispara un deploy hook de Workers Builds y `scripts/pull-images.mjs` copia las fotos de R2 sobre `src/assets/img` antes de compilar, así `astro:assets` sigue optimizándolas. Si R2 falla, el build usa las fotos del repo. El Worker accede al bucket `integra-gsp` con el binding `PHOTOS` y el build con su propio token: no hacen falta claves de R2.
 
-Variables en Vercel (todas secretas, opcionales; sin ellas `/admin` responde 401/503):
+Variables del Worker (secretas, opcionales; sin ellas `/admin` responde 401/503):
 
 | Variable | Qué es |
 | --- | --- |
 | `ADMIN_PASSWORD` | Contraseña del admin, mínimo 16 caracteres |
-| `R2_ACCOUNT_ID`, `R2_BUCKET` | Cuenta y bucket de Cloudflare R2 |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Token R2 con permiso Object Read & Write sobre ese bucket |
-| `VERCEL_DEPLOY_HOOK_URL` | Vercel → Settings → Git → Deploy Hooks (rama `main`) |
+| `DEPLOY_HOOK_URL` | Worker → Settings → Builds → Deploy Hooks (rama `main`) |
 
-Un build local con las variables de R2 sobrescribe `src/assets/img`; descarta esos cambios con `git checkout src/assets/img`.
+Fuera de Workers Builds siempre se usan las fotos del repo.
 
 ## Pruebas de navegador locales
 
-Para probar todos los caminos del widget sin claves reales, ejecutar `PUBLIC_TURNSTILE_SITE_KEY=audit-test-key npm run build` y servir `dist/client` con `python3 -m http.server 4321 --bind 127.0.0.1 --directory dist/client`. La clave es ficticia: el navegador sustituye el script de Cloudflare con un simulador local. En otra terminal, con `playwright-cli` instalado:
+Para probar todos los caminos del widget sin claves reales, ejecutar `PUBLIC_TURNSTILE_SITE_KEY=audit-test-key npm run build` y servir los archivos con `python3 -m http.server 4321 --bind 127.0.0.1 --directory .cloudflare/output/v1/workers/default/assets`. La clave es ficticia: el navegador sustituye el script de Cloudflare con un simulador local. En otra terminal, con `playwright-cli` instalado:
 
 ```bash
 playwright-cli -s=integra-regressions open about:blank
@@ -149,7 +151,7 @@ Estas pruebas verifican el fallback sin JavaScript, el idioma legal, el montaje 
 
 - Español en la raíz (`/`, `/servicios`, `/agendar`, `/contacto`) e inglés bajo `/en` (`/en`, `/en/services`, `/en/schedule`, `/en/contact`).
 - Selector ES | EN en el header. Al elegir un idioma se guarda la cookie `lang`.
-- **Detección del idioma del navegador**: `vercel.json` redirige (307) las 4 rutas en español a su versión en inglés cuando el `Accept-Language` del navegador empieza por `en` y no existe la cookie `lang`. Sin cabecera (buscadores) o con cualquier otro idioma se sirve español. Solo se verifica desplegado (no corre en `npm run dev`).
+- **Detección del idioma del navegador**: `src/lib/language-redirect.ts` redirige (307) en el Worker las 4 rutas en español a su versión en inglés cuando el `Accept-Language` del navegador empieza por `en` y no existe la cookie `lang`. Sin cabecera (buscadores) o con cualquier otro idioma se sirve español. Se prueba en `tests/language-redirect.test.mjs` y con `npm run preview`.
 - Textos: `src/i18n/es.ts` es la fuente; `src/i18n/en.ts` debe tener la misma forma (TypeScript lo exige). Rutas y helpers: `src/i18n/index.ts`.
 - SEO: `<html lang>`, canonical propio, `hreflang` es / en / x-default, Open Graph y JSON-LD por idioma, y sitemap con alternativas.
 - Los slugs de servicios e industrias (`ventas`, `bienes-raices`…) son los mismos en ambos idiomas; solo cambian los slugs de página. El correo del formulario llega siempre en español.

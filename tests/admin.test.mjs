@@ -27,13 +27,12 @@ const PASSWORD = 'a-very-long-admin-password';
 const auth = load('../src/lib/admin-auth.ts', { 'node:crypto': { createHash, timingSafeEqual } });
 const slots = load('../src/lib/image-slots.ts');
 
-function route({ configured = true } = {}) {
+function route() {
   const stored = [];
   const r2 = {
-    r2Configured: () => configured,
-    r2Put: async (file, body) => (stored.push({ file, size: body.byteLength }), new Response(null, { status: 200 })),
-    r2Delete: async () => new Response(null, { status: 204 }),
-    r2Get: async () => new Response('x', { status: 404 }),
+    r2Put: async (file, body) => stored.push({ file, size: body.byteLength }),
+    r2Delete: async () => {},
+    r2Get: async () => null,
     r2List: async () => [{ file: 'hero-office.webp', modified: '2026-10-25T00:00:00Z' }],
   };
   const handlers = load('../src/pages/api/admin/images.ts', {
@@ -82,10 +81,10 @@ test('upload rejects bad auth, unknown slots, non-webp and oversize files withou
   assert.equal(stored.length, 0);
 });
 
-test('reports 503 when R2 is not configured, only after the caller is authenticated', async () => {
-  const { handlers } = route({ configured: false });
-  assert.equal((await call(handlers.GET, { file: null, method: 'GET' })).status, 503);
-  assert.equal((await call(handlers.GET, { file: null, method: 'GET', password: null })).status, 401);
+test('reading needs the password, and a photo that was never uploaded is a 404', async () => {
+  const { handlers } = route();
+  assert.equal((await call(handlers.GET, { method: 'GET', password: null })).status, 401);
+  assert.equal((await call(handlers.GET, { method: 'GET' })).status, 404);
 });
 
 test('list returns the current overrides', async () => {

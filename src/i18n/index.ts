@@ -15,7 +15,7 @@ export const LOCALE_META: Record<Locale, { lang: string; og: string; name: strin
 const dictionaries: Record<Locale, Dictionary> = { es, en };
 export const useTranslations = (locale: Locale) => dictionaries[locale];
 
-/** Cookie set by the language switcher; vercel.json skips auto-detection when it exists */
+/** Cookie set by the language switcher; src/lib/language-redirect.ts skips auto-detection when it exists */
 export const LANG_COOKIE = 'lang';
 
 export type RouteKey = 'home' | 'services' | 'schedule' | 'contact';
